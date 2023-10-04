@@ -58,8 +58,8 @@ async def main():
     context_msg = cd.encapsule_design_curriculum_message(
         events=ge.event, chest_observation=ge.chest_observation
     )
-    logger.info(f"Encapsuled_design_task_message: {context_msg}")
-    context = await cd.handle_curriculum_design(**task_msg)
+    logger.info(f"Encapsuled_design_context_message: {context_msg}")
+    context = await cd.handle_curriculum_design(**context_msg)
     logger.info(f"Design_context_updating: {context}")
 
 
