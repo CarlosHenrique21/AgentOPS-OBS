@@ -5,6 +5,7 @@
 @Author  : mashenquan
 @File    : test_hello.py
 """
+import asyncio
 import subprocess
 from pathlib import Path
 
@@ -14,10 +15,11 @@ import requests
 
 @pytest.mark.asyncio
 async def test_hello():
-    script_pathname = Path(__file__).resolve()
+    script_pathname = Path(__file__).parent / "../../../metagpt/tools/hello.py"
     process = subprocess.Popen(["python", str(script_pathname)])
+    await asyncio.sleep(5)
 
-    url = "http://localhost:8080/openapi/greeting/dave"
+    url = "http://localhost:8082/openapi/greeting/dave"
     headers = {"accept": "text/plain", "Content-Type": "application/json"}
     data = {}
     response = requests.post(url, headers=headers, json=data)
