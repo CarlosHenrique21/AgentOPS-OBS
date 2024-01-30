@@ -9,7 +9,7 @@ from metagpt.schema import Plan
 from metagpt.utils.recovery_util import load_history, save_history
 
 
-async def run_code_interpreter(role_class, requirement, auto_run, use_tools, use_code_steps, save_dir, tools):
+async def run_code_interpreter(role_class, requirement, auto_run, use_tools, save_dir, tools):
     """
     The main function to run the MLEngineer with optional history loading.
 
@@ -28,7 +28,6 @@ async def run_code_interpreter(role_class, requirement, auto_run, use_tools, use
         role = MLEngineer(
             auto_run=auto_run,
             use_tools=use_tools,
-            use_code_steps=use_code_steps,
             tools=tools,
         )
 
@@ -75,10 +74,9 @@ if __name__ == "__main__":
         requirement: str = requirement,
         auto_run: bool = auto_run,
         use_tools: bool = use_tools,
-        use_code_steps: bool = False,
         save_dir: str = save_dir,
         tools=tools,
     ):
-        await run_code_interpreter(role_class, requirement, auto_run, use_tools, use_code_steps, save_dir, tools)
+        await run_code_interpreter(role_class, requirement, auto_run, use_tools, save_dir, tools)
 
     fire.Fire(main)
