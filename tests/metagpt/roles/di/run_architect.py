@@ -2,6 +2,7 @@ import asyncio
 import os
 
 from metagpt.roles.architect import Architect
+from metagpt.schema import Message
 
 DESIGN_DOC_SNAKE = """
 {
@@ -30,9 +31,9 @@ async def main(requirement):
     with open("temp_design.json", "w") as f:
         f.write(DESIGN_DOC_SNAKE)
     architect = Architect()
-    await architect.run(requirement)
+    await architect.run(Message(content=requirement, send_to="Bob"))
     os.remove("temp_design.json")
 
 
 if __name__ == "__main__":
-    asyncio.run(main(WRITE_SNAKE))
+    asyncio.run(main(REWRITE_SNAKE))
