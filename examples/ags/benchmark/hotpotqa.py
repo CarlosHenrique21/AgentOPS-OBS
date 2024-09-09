@@ -1,123 +1,25 @@
-import asyncio
 import json
-import os
-import re
-import string
-from typing import Literal, Optional
-
+import asyncio
 import aiofiles
+import pandas as pd
+import numpy as np
+from typing import List, Tuple, Callable, Set
+from tqdm.asyncio import tqdm_asyncio
+from scipy.optimize import linear_sum_assignment
 
-from examples.ags.scripts.graph import HotpotQAGraph
-from examples.ags.scripts.operator import Format, GenerateOnContext
-from examples.ags.scripts.utils import get_hotpotqa
-from metagpt.llm import LLM
-from metagpt.logs import logger
+from examples.ags.benchmark.utils import generate_random_indices
 
-HOTPOTQA_PATH = "hotpotqa_1000.jsonl"
+def is_number(text: str) -> bool:
+    try:
+        float(text)
+        return True
+    except ValueError:
+        return False
 
+def normalize_answer(text):
+    import re
+    import string
 
-def sort_json_by_key(input_path, output_path):
-    with open(input_path) as f:
-        data = [json.loads(line) for line in f]
-    data.sort(key=lambda x: x["task_id"])
-    with open(output_path, "w") as f:
-        for line in data:
-            f.write(json.dumps(line) + "\n")
-
-
-extract_supporting_sentences = GenerateOnContext(
-    llm=LLM(), requirement="supporting sentences to get the final answers (split by newline)"
-)
-generate_on_context = GenerateOnContext(llm=LLM(), requirement="a concise answer without additional context")
-format = Format(llm=LLM())
-solver = HotpotQAGraph(
-    name="solver",
-    llm=LLM(),
-    criteria="correctness, only concise answer, without additional context",
-    HOTPOTQA_PATH=HOTPOTQA_PATH,
-)
-
-ModeType = Literal["ags", "alpha_codium", "llm"]
-
-
-async def llm_generate(id):
-    dp = get_hotpotqa(HOTPOTQA_PATH)[id]
-    paragraphs = [item[1] for item in dp["context"] if isinstance(item[1], list)]
-    context_str = "\n".join(" ".join(paragraph) for paragraph in paragraphs)
-
-    supporting_sentences = await extract_supporting_sentences(dp["question"], context_str)
-    supporting_sentences_str = "\n".join(supporting_sentences.get("solution"))
-
-    answer_result = await generate_on_context(dp["question"], supporting_sentences_str)
-    answer_result = answer_result.get("solution")
-
-    answer_formated = await format(dp["question"], answer_result)
-    sample_dict = dict(
-        task_id=id,
-        answer=answer_formated.get("solution"),
-        supporting_sentences=supporting_sentences.get("solution").split("\n"),
-    )
-    return sample_dict
-
-
-async def route_generate(mode: ModeType, id):
-    if mode == "ags":
-        sample_dict = await solver(id)
-    elif mode == "llm":
-        sample_dict = await llm_generate(id)
-    else:
-        raise ValueError(f"Invalid mode: {mode}")
-
-    return sample_dict
-
-
-async def sample_generate(id, result_path: str = "samples.jsonl", mode: ModeType = "llm"):
-    sample_dict = await route_generate(mode, id)
-    async with aiofiles.open(result_path, mode="a") as f:
-        await f.write(json.dumps(sample_dict) + "\n")
-    # sort_json_by_key(result_path, result_path)
-
-
-async def samples_generate(
-    mode: ModeType, data_path: str = HOTPOTQA_PATH, result_path: str = "samples.jsonl", max_concurrency: int = 50
-):
-    ids = list(get_hotpotqa(HOTPOTQA_PATH).keys())
-
-    file_lock = asyncio.Lock()
-    semaphore = asyncio.Semaphore(max_concurrency)
-
-    async def answer_and_write(mode: ModeType, id) -> Optional[str]:
-        async with semaphore:
-            try:
-                sample_dict = await route_generate(mode, id)
-            except Exception:
-                return id
-            async with file_lock:
-                async with aiofiles.open(result_path, mode="a") as f:
-                    await f.write(json.dumps(sample_dict) + "\n")
-            return None
-
-    tasks = [answer_and_write(mode, id) for id in ids]
-    results = await asyncio.gather(*tasks)
-    failed_ids = [id for id in results if id is not None]
-
-    if failed_ids:
-        logger.info(failed_ids)
-        for id in failed_ids:
-            try:
-                await sample_generate(id, result_path, mode)
-                failed_ids.remove(id)
-            except Exception:
-                logger.error(f"Failed to generate sample for id: {id}")
-
-    sort_json_by_key(result_path, result_path)
-
-    if not failed_ids:
-        eval_path = result_path[:-6] + "_eval.json"
-        logger.info(eval(result_path, data_path, eval_path))
-
-
-def normalize_answer(s):
     def remove_articles(text):
         return re.sub(r"\b(a|an|the)\b", " ", text)
 
@@ -131,43 +33,143 @@ def normalize_answer(s):
     def lower(text):
         return text.lower()
 
-    return white_space_fix(remove_articles(remove_punc(lower(s))))
+    def tokenize(text):
+        return re.split(" |-", text)
 
+    def normalize_number(text: str) -> str:
+        if is_number(text):
+            return str(float(text))
+        else:
+            return text
 
-def exact_match_score(prediction, ground_truth):
-    return normalize_answer(prediction) == normalize_answer(ground_truth)
+    parts = [
+        white_space_fix(remove_articles(normalize_number(remove_punc(lower(token)))))
+        for token in tokenize(text)
+    ]
+    parts = [part for part in parts if part.strip()]
+    normalized = " ".join(parts).strip()
+    return normalized
 
+def answer_to_bags(answer: str) -> Set[str]:
+    raw_spans = [answer]
 
-def eval(prediction_file, gold_file, eval_file):
-    # if existing eval file
-    if os.path.exists(eval_file):
-        # read the result
-        with open(eval_file) as f:
-            eval_results = [json.loads(line) for line in f]
-            em = sum([result["em"] for result in eval_results])
-            logger.info(f"EM: {em/len(eval_results)}")
-        return
+    normalized_spans = []
+    token_bags = []
+    for raw_span in raw_spans:
+        normalized_span = normalize_answer(raw_span)
+        normalized_spans.append(normalized_span)
+        token_bags.append(set(normalized_span.split()))
+    return normalized_spans, token_bags
 
-    sort_json_by_key(prediction_file, prediction_file)
-    with open(prediction_file) as f:
-        predictions = [json.loads(line) for line in f]
+def _align_bags(predicted: List[Set[str]], gold: List[Set[str]]) -> List[float]:
+    """
+    Takes gold and predicted answer sets and first finds the optimal 1-1 alignment
+    between them and gets maximum metric values over all the answers.
+    """
+    scores = np.zeros([len(gold), len(predicted)])
+    for gold_index, gold_item in enumerate(gold):
+        for pred_index, pred_item in enumerate(predicted):
+            if match_numbers_if_present(gold_item, pred_item):
+                scores[gold_index, pred_index] = f1_score(pred_item, gold_item)
+    row_ind, col_ind = linear_sum_assignment(-scores)
 
-    with open(gold_file) as f:
-        golds = [json.loads(line) for line in f]
+    max_scores = np.zeros([max(len(gold), len(predicted))])
+    for row, column in zip(row_ind, col_ind):
+        max_scores[row] = max(max_scores[row], scores[row, column])
+    return max_scores
 
-    eval_results = []
-    em = 0
-    for prediction, gold in zip(predictions, golds):
-        if prediction["task_id"] != gold["_id"]:
-            raise ValueError(f"Task ID {gold['_id']} do not match")
-        result = exact_match_score(prediction["answer"], gold["answer"])
-        em += result
-        eval_results.append(
-            {"task_id": prediction["task_id"], "solution": prediction["answer"], "answer": gold["answer"], "em": result}
-        )
+def match_numbers_if_present(gold_bag: Set[str], predicted_bag: Set[str]) -> bool:
+    gold_numbers = set()
+    predicted_numbers = set()
+    for word in gold_bag:
+        if is_number(word):
+            gold_numbers.add(word)
+    for word in predicted_bag:
+        if is_number(word):
+            predicted_numbers.add(word)
+    if (not gold_numbers) or gold_numbers.intersection(predicted_numbers):
+        return True
+    return False
 
-    with open(eval_file, "w") as f:
-        for line in eval_results:
-            f.write(json.dumps(line) + "\n")
+def f1_score(predicted_bag: Set[str], gold_bag: Set[str]) -> float:
+    intersection = len(gold_bag.intersection(predicted_bag))
+    if not predicted_bag:
+        precision = 1.0
+    else:
+        precision = intersection / float(len(predicted_bag))
+    if not gold_bag:
+        recall = 1.0
+    else:
+        recall = intersection / float(len(gold_bag))
+    f1 = (2 * precision * recall) / (precision + recall) if not (precision == 0.0 and recall == 0.0) else 0.0
+    return f1
 
-    logger.info(f"EM: {em/len(predictions)}")
+async def load_data(file_path: str, samples=20) -> List[dict]:
+    data = []
+    async with aiofiles.open(file_path, mode="r") as file:
+        async for line in file:
+            data.append(json.loads(line))
+    random_indices = generate_random_indices(len(data), samples)
+    data = [data[i] for i in random_indices]
+    return data
+
+async def evaluate_problem(input: str, context_str: str, graph: Callable, expected_output: str):
+    max_retries = 5
+    retries = 0
+
+    while retries < max_retries:
+        try:
+            prediction, supporting_sentences = await graph(input, context_str) if graph else "None"
+            predicted_bags = answer_to_bags(prediction)
+            gold_bags = answer_to_bags(expected_output)
+
+            f1_per_bag = _align_bags(predicted_bags[1], gold_bags[1])
+            score = np.mean(f1_per_bag)
+
+            break
+        except Exception as e:
+            retries += 1
+            print(f"Error generating prediction: {e}. Retrying... ({retries}/{max_retries})")
+
+            if retries == max_retries:
+                print("Maximum retries reached. Skipping this sample.")
+                prediction = None
+                supporting_sentences = None
+                score = 0
+                break
+
+    return input, prediction, expected_output, supporting_sentences, score
+
+async def evaluate_all_problems(data: List[dict], graph: Callable, max_concurrent_tasks: int = 50):
+    semaphore = asyncio.Semaphore(max_concurrent_tasks)
+
+    async def sem_evaluate(problem):
+        async with semaphore:
+            input_text = problem["question"]
+            expected_output = problem["answer"]
+            paragraphs = [item[1] for item in problem["context"] if isinstance(item[1], list)]
+            context_str = "\n".join(" ".join(paragraph) for paragraph in paragraphs)
+            return await evaluate_problem(input_text, context_str, graph, expected_output)
+
+    tasks = [sem_evaluate(problem) for problem in data]
+
+    return await tqdm_asyncio.gather(*tasks, desc="Evaluating HotpotQA problems", total=len(data))
+
+def save_results_to_csv(results: List[Tuple[str, str, str, str, float]], path: str) -> float:
+    df = pd.DataFrame(
+        results, columns=["question", "prediction", "expected_output", "supporting_sentences", "score"]
+    )
+    average_score = df["score"].mean()
+
+    output_file = f"{path}/{average_score:.5f}.csv"
+    df.to_csv(output_file, index=False)
+    print(f"Results saved to {output_file}")
+
+    return average_score
+
+async def hotpotqa_evaluation(graph: Callable, file_path: str, samples: int, path: str) -> float:
+    data = await load_data(file_path, samples)
+    results = await evaluate_all_problems(data, graph, max_concurrent_tasks=20)
+    average_score = save_results_to_csv(results, path=path)
+    print(f"Average score on HotpotQA dataset: {average_score:.5f}")
+    return average_score
