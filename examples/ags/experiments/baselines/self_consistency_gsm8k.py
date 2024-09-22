@@ -12,7 +12,7 @@ from collections import Counter
 import random
 
 GSM8K_PROMPT_GPT = """
-{question}\nPlease reason step by step, and to ensure accuracy, provide the correct answer in the final, without any additional text.
+{question}\nPlease reason step by step. At the end, provide the final answer in the format "Answer is <number>", where <number> is a single number, without any additional information or explanation.
 """
 
 GSM8K_PROMPT_DS = """
@@ -36,15 +36,17 @@ class CoTGenerate(Operator):
         return response
 
 SC_ENSEMBLE_PROMPT = """
-Given the question descripted as follows: {question}
-some solutions are generated to solve the question as follows:
+Given the question described as follows: {question}
+Several solutions have been generated to address the given question. They are as follows:
 {solutions}
 
-Evaluate these solutions and select the most consistent solution based on majority consensus.
-Give your answer with a single id of solution (without anything else).
+Carefully evaluate these solutions and identify the answer that appears most frequently across them. This consistency in answers is crucial for determining the most reliable solution.
+
+In the "thought" field, provide a detailed explanation of your thought process. In the "solution_letter" field, output only the single letter ID (A, B, C, etc.) corresponding to the most consistent solution. Do not include any additional text or explanation in the "solution_letter" field.
 """
 
 class ScEnsembleOp(BaseModel):
+    thought: str = Field(default="", description="The thought of the most consistent solution.")
     solution_letter: str = Field(default="", description="The letter of most consistent solution.")
 
 
@@ -73,7 +75,7 @@ class ScEnsemble(Operator):
         node = await ActionNode.from_pydantic(ScEnsembleOp).fill(**fill_kwargs)
         response = node.instruct_content.model_dump()
 
-        answer = response.get("solution_letter", "")
+        answer = response.get("solution_letter", "A")
         answer = answer.strip().upper()
 
         return {"solution": solutions[answer_mapping[answer]]}
@@ -87,7 +89,7 @@ class SelfConsistencyGraph(SolveGraph):
 
     async def __call__(self, problem):
         solutions = []
-        for i in range(2):
+        for i in range(5):
             solution = await self.cot_generate(problem, mode="context_fill")
             solutions.append(solution["solution"])
         solution = await self.sc_ensemble(solutions, problem, mode="context_fill")
@@ -100,9 +102,9 @@ if __name__ == "__main__":
         # llm_config = ModelsConfig.default().get("gpt-35-turbo-1106")
         graph = SelfConsistencyGraph(name="SelfConsistency", llm_config=llm_config, dataset="Gsm8K")
         file_path = "examples/ags/data/gsm8k.jsonl"
-        samples = 1
+        samples = 264
         path = "examples/ags/data/baselines/general"
-        score, cost = await gsm8k_evaluation(graph, file_path, samples, path, test=False)
+        score, cost = await gsm8k_evaluation(graph, file_path, samples, path, test=True)
         return score, cost
 
     import asyncio

@@ -8,35 +8,37 @@ from pydantic import BaseModel, Field
 from typing import Dict, Any
 
 GSM8K_PROMPT_GPT = """
-{question}\nPlease reason step by step, and put your final answer in the end. Wrap content using xml tags.
-"""
-
-GSM8K_PROMPT_DS = """
-{question}\nPlease reason step by step, and put your final answer within \\boxed{{}}.
+{question}\nPlease reason step by step. At the end, provide the final answer in the format "Answer is <number>", where <number> is a single number, without any additional information or explanation.
 """
 
 REVIEW_PROMPT = """
-For the question described as {question},
-please review the following solution: {solution}, and criticize on where might be wrong. You should provide a review result in boolean format.
-If you believe the solution is capable of resolving the issue, return True; otherwise, return False, and include your feedback.
+Given a problem and a thoughtful solution, your task is to using critical thinking (questioning) to review the solution's correctness and provide a review result in boolean format.
+
+problem: {problem}
+solution: {solution}
+
+If you are more than 95 percent confident that the final answer is incorrect, please return False and give a feedback for the error. Otherwise, please return True and give a explanation for the correctness.
 """
 
 REVISE_PROMPT = """
-For the question described as {question}, \nand an error solution: {solution}, \nwith the feedback: {feedback},
-Given the previous solution and feedback, carefully refine the solution to solve the question and ensure it aligns with the original format.
+Given a problem and a thoughtful solution which is just reviewed as incorrect, your task is to revise the solution to solve the question and ensure the final answer in the format "Answer is <number>", where <number> is a single number.
+
+problem: {problem}
+solution: {solution}
+feedback: {feedback}
 """
 
 class GenerateOp(BaseModel):
     solution: str = Field(default="", description="solution for the problem")
 
 class ReviewOp(BaseModel):
-    review_result: bool = Field(
-        default=False,
-        description="The Review Result (Bool). If you think this solution looks good for you, return 'true'; If not, return 'false'",
-    )
     feedback: str = Field(
         default="",
         description="Your FeedBack for this problem based on the criteria. If the review result is true, you can put it 'nothing here'.",
+    )
+    review_result: bool = Field(
+        default=False,
+        description="The Review Result (Bool). If you think this solution looks good for you, return 'true'; If not, return 'false'",
     )
 
 
@@ -48,7 +50,7 @@ class CoTGenerate(Operator):
     def __init__(self, llm: LLM, name: str = "Generate"):
         super().__init__(name, llm)
 
-    async def __call__(self, problem, mode: str = None):
+    async def __call__(self, problem, mode: str = "context_fill"):
         prompt = GSM8K_PROMPT_GPT.format(question=problem)
         fill_kwargs = {"context": prompt, "llm": self.llm}
         if mode:
@@ -61,8 +63,8 @@ class Review(Operator):
     def __init__(self, llm: LLM, name: str = "Review"):
         super().__init__(name, llm)
 
-    async def __call__(self, problem, solution, mode: str = None):
-        prompt = REVIEW_PROMPT.format(question=problem, solution=solution)
+    async def __call__(self, problem, solution, mode: str = "context_fill"):
+        prompt = REVIEW_PROMPT.format(problem=problem, solution=solution)
         fill_kwargs = {"context": prompt, "llm": self.llm}
         if mode:
             fill_kwargs["mode"] = mode
@@ -71,11 +73,11 @@ class Review(Operator):
         return response
 
 class Revise(Operator):
-    def __init__(self, name: str = "Revise", llm: LLM = LLM()):
+    def __init__(self, llm: LLM, name: str = "Revise"):
         super().__init__(name, llm)
 
-    async def __call__(self, problem, solution, feedback, mode: str = None):
-        prompt = REVISE_PROMPT.format(question=problem, solution=solution, feedback=feedback)
+    async def __call__(self, problem, solution, feedback, mode: str = "context_fill"):
+        prompt = REVISE_PROMPT.format(problem=problem, solution=solution, feedback=feedback)
         fill_kwargs = {"context": prompt, "llm": self.llm}
         if mode:
             fill_kwargs["mode"] = mode
@@ -92,7 +94,7 @@ class SelfRefineGraph(SolveGraph):
 
     async def __call__(self, problem):
         solution = await self.cot_generate(problem, mode="context_fill")
-        for i in range(5):
+        for i in range(3):
             review = await self.review(problem, solution)
             if review["review_result"]:
                 break
@@ -101,14 +103,12 @@ class SelfRefineGraph(SolveGraph):
 
 if __name__ == "__main__":
     async def main():
-        llm_config = ModelsConfig.default().get("deepseek-coder")
-        # llm_config = ModelsConfig.default().get("gpt-4o-mini")
-        # llm_config = ModelsConfig.default().get("gpt-35-turbo-1106")
+        llm_config = ModelsConfig.default().get("gpt-4o-mini")
         graph = SelfRefineGraph(name="self-refine", llm_config=llm_config, dataset="Gsm8K")
         file_path = "examples/ags/data/gsm8k.jsonl"
-        samples = 10
+        samples = 264
         path = "examples/ags/data/baselines/general"
-        score, cost = await gsm8k_evaluation(graph, file_path, samples, path)
+        score, cost = await gsm8k_evaluation(graph, file_path, samples, path, test=True)
         return score, cost
 
     import asyncio

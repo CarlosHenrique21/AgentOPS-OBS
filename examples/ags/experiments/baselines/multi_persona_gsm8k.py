@@ -22,7 +22,7 @@ FINAL_DECISION_PROMPT = """
 Considering all the thinking processes and answers:
 {all_thinking}
 {all_answers}
-Please reason carefully and provide the final answer. To ensure accuracy, only provide the answer in the solution, without any steps.
+Please reason carefully and provide the final answer. To ensure accuracy, At the end, provide the final answer in solution field with the format "Answer is <number>", where <number> is a single number, without any additional information or explanation.
 """
 
 class DebateOp(BaseModel):
@@ -73,10 +73,9 @@ class MultiPersonaGraph(SolveGraph):
         self.debate_agents = [
             DebateAgent(self.llm, f"Debate Agent {i}", role)
             for i, role in enumerate([
-                'Math Competition Champion',
-                'Elementary School Math Teacher',
-                'Math Professor',
-                'Computer Scientist'
+                'Innovative Math Thinker - Math PhD',
+                'Critical Reasoning Expert - Math Professor',
+                'Computational Thinking Specialist - Math And Computer Science Researcher'
             ])
         ]
         self.final_decision_agent = FinalDecisionAgent(self.llm)
@@ -107,12 +106,12 @@ class MultiPersonaGraph(SolveGraph):
 
 if __name__ == "__main__":
     async def main():
-        llm_config = ModelsConfig.default().get("deepseek-coder")
+        llm_config = ModelsConfig.default().get("gpt-4o-mini")
         graph = MultiPersonaGraph(name="multi-persona", llm_config=llm_config, dataset="Gsm8K")
         file_path = "examples/ags/data/gsm8k.jsonl"
-        samples = 1
+        samples = 264
         path = "examples/ags/data/baselines/general"
-        score, cost = await gsm8k_evaluation(graph, file_path, samples, path)
+        score, cost = await gsm8k_evaluation(graph, file_path, samples, path, test=True)
         return score, cost
 
     import asyncio

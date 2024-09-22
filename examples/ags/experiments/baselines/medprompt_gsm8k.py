@@ -63,7 +63,7 @@ class MdEnsemble(Operator):
     Link: https://arxiv.org/abs/2311.16452
     """
 
-    def __init__(self, name: str = "MdEnsemble", llm: LLM = LLM(), vote_count: int = 3):
+    def __init__(self, llm: LLM, name: str = "MdEnsemble", vote_count: int = 3):
         super().__init__(name, llm)
         self.vote_count = vote_count
 
@@ -107,11 +107,11 @@ class MedPromptGraph(SolveGraph):
     def __init__(self, name: str, llm_config, dataset: str, vote_count: int = 3):
         super().__init__(name, llm_config, dataset)
         self.cot_generate = CoTGenerate(self.llm)
-        self.md_ensemble = MdEnsemble(self.llm, vote_count=vote_count)
+        self.md_ensemble = MdEnsemble(llm=self.llm, vote_count=vote_count)
 
     async def __call__(self, problem):
         solutions = []
-        for i in range(2):
+        for i in range(3):
             solution = await self.cot_generate(problem, mode="context_fill")
             solutions.append(solution["solution"])
         solution = await self.md_ensemble(solutions, problem, mode="context_fill")
@@ -119,10 +119,10 @@ class MedPromptGraph(SolveGraph):
 
 if __name__ == "__main__":
     async def main():
-        llm_config = ModelsConfig.default().get("deepseek-coder")
-        # llm_config = ModelsConfig.default().get("gpt-4o-mini")
+        # llm_config = ModelsConfig.default().get("deepseek-coder")
+        llm_config = ModelsConfig.default().get("gpt-4o-mini")
         # llm_config = ModelsConfig.default().get("gpt-35-turbo-1106")
-        graph = MedPromptGraph(name="MedPrompt", llm_config=llm_config, dataset="Gsm8K", vote_count=2)
+        graph = MedPromptGraph(name="MedPrompt", llm_config=llm_config, dataset="Gsm8K", vote_count=5)
         file_path = "examples/ags/data/gsm8k.jsonl"
         samples = 264
         path = "examples/ags/data/baselines/general"

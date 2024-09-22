@@ -39,7 +39,7 @@ class CoTSolveGraph(SolveGraph):
 
     async def __call__(self, problem):
         solution = await self.cot_generate(problem, mode="context_fill")
-        return solution, self.llm.cost_manager.total_cost # {"solution": solution}
+        return solution, self.llm.cost_manager.total_cost
 
 if __name__ == "__main__":
     async def main():
@@ -49,7 +49,7 @@ if __name__ == "__main__":
         # llm_config = ModelsConfig.default().get("gpt-4o")
         graph = CoTSolveGraph(name="CoT", llm_config=llm_config, dataset="Gsm8K")
         file_path = "examples/ags/data/gsm8k.jsonl"
-        samples = 264 #264 # 1055 #314  
+        samples = 10 #264 # 1055 #314  
         # samples = 100
         path = "examples/ags/data/baselines/general/gsm8k/"
         score, cost = await gsm8k_evaluation(graph, file_path, samples, path, test=False)
