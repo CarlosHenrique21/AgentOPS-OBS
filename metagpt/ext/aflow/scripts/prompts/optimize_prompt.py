@@ -48,8 +48,8 @@ Note: In custom, the input and instruction are directly concatenated(instruction
 """
 
 WORKFLOW_TEMPLATE = """from typing import Literal
-import examples.aflow.scripts.optimized.{dataset}.workflows.template.operator as operator
-import examples.aflow.scripts.optimized.{dataset}.workflows.round_{round}.prompt as prompt_custom
+import metagpt.ext.aflow.scripts.optimized.{dataset}.workflows.template.operator as operator
+import metagpt.ext.aflow.scripts.optimized.{dataset}.workflows.round_{round}.prompt as prompt_custom
 from metagpt.provider.llm_provider_registry import create_llm_instance
 from metagpt.utils.cost_manager import CostManager
 

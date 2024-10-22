@@ -9,7 +9,7 @@ import os
 from collections import Counter
 from tenacity import retry, stop_after_attempt, wait_fixed, retry_if_exception_type
 
-from examples.aflow.benchmark.benchmark import BaseBenchmark
+from metagpt.ext.aflow.benchmark.benchmark import BaseBenchmark
 
 class HotpotQABenchmark(BaseBenchmark):
     def __init__(self, name: str, file_path: str, log_path: str):

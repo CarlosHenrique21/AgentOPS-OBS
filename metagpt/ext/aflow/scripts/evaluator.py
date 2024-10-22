@@ -6,13 +6,13 @@
 from typing import Literal, Tuple, Optional, Dict
 import asyncio
 
-from examples.aflow.benchmark.benchmark import BaseBenchmark
-from examples.aflow.benchmark.gsm8k import GSM8KBenchmark
-from examples.aflow.benchmark.math import MATHBenchmark
-from examples.aflow.benchmark.humaneval import HumanEvalBenchmark
-from examples.aflow.benchmark.hotpotqa import HotpotQABenchmark
-from examples.aflow.benchmark.mbpp import MBPPBenchmark
-from examples.aflow.benchmark.drop import DROPBenchmark
+from metagpt.ext.aflow.benchmark.benchmark import BaseBenchmark
+from metagpt.ext.aflow.benchmark.gsm8k import GSM8KBenchmark
+from metagpt.ext.aflow.benchmark.math import MATHBenchmark
+from metagpt.ext.aflow.benchmark.humaneval import HumanEvalBenchmark
+from metagpt.ext.aflow.benchmark.hotpotqa import HotpotQABenchmark
+from metagpt.ext.aflow.benchmark.mbpp import MBPPBenchmark
+from metagpt.ext.aflow.benchmark.drop import DROPBenchmark
 
 # If you want to customize tasks, add task types here and provide evaluation functions, just like the ones given above
 DatasetType = Literal["HumanEval", "MBPP", "GSM8K", "MATH", "HotpotQA", "DROP"]

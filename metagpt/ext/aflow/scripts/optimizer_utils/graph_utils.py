@@ -6,7 +6,7 @@ import traceback
 import time
 from metagpt.logs import logger
 
-from examples.aflow.scripts.prompts.optimize_prompt import (
+from metagpt.ext.aflow.scripts.prompts.optimize_prompt import (
     WORKFLOW_CUSTOM_USE,
     WORKFLOW_INPUT,
     WORKFLOW_OPTIMIZE_PROMPT,

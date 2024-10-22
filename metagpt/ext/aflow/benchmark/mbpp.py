@@ -1,19 +1,16 @@
 import os
-import time
 import json
+import time
 import asyncio
 import threading
 from datetime import datetime
-from typing import List, Tuple, Callable, Dict, Any, Optional
+from typing import List, Tuple, Callable, Any, Optional, Dict
 from tenacity import retry, stop_after_attempt, wait_fixed, retry_if_exception_type
 
-
-import pandas as pd
-
-from examples.aflow.benchmark.benchmark import BaseBenchmark
 from metagpt.actions.code_sanitize import sanitize
+from metagpt.ext.aflow.benchmark.benchmark import BaseBenchmark
 
-class HumanEvalBenchmark(BaseBenchmark):
+class MBPPBenchmark(BaseBenchmark):
     def __init__(self, name: str, file_path: str, log_path: str):
         super().__init__(name, file_path, log_path)
 
@@ -23,13 +20,13 @@ class HumanEvalBenchmark(BaseBenchmark):
     class TimeoutError(Exception):
         pass
 
-    def run_with_timeout(self, func, args, timeout):
+    def run_with_timeout(self, func, timeout):
         result = []
         stop_event = threading.Event()
 
         def target():
             try:
-                result.append(func(*args))
+                result.append(func())
             except Exception as e:
                 result.append(e)
             finally:
@@ -62,14 +59,6 @@ class HumanEvalBenchmark(BaseBenchmark):
                 'Any': Any
             }
             
-            # Add handling for special cases
-            if entry_point == "decode_cyclic":
-                solution = "\n\ndef encode_cyclic(s: str):\n    \"\"\"\n    returns encoded string by cycling groups of three characters.\n    \"\"\"\n    # split string to groups. Each of length 3.\n    groups = [s[(3 * i):min((3 * i + 3), len(s))] for i in range((len(s) + 2) // 3)]\n    # cycle elements in each group. Unless group has fewer elements than 3.\n    groups = [(group[1:] + group[0]) if len(group) == 3 else group for group in groups]\n    return \"\".join(groups)" + "\n\n" + solution
-            elif entry_point == "decode_shift":
-                solution = "\n\ndef encode_shift(s: str):\n    \"\"\"\n    returns encoded string by shifting every character by 5 in the alphabet.\n    \"\"\"\n    return \"\".join([chr(((ord(ch) + 5 - ord(\"a\")) % 26) + ord(\"a\")) for ch in s])\n\n\n" + solution
-            elif entry_point == "find_zero":
-                solution = "\n\ndef poly(xs: list, x: float):\n    return sum(coeff * (x ** i) for i, coeff in enumerate(xs))\n\n" + solution
-            
             exec(solution, global_dict)
             
             if entry_point not in global_dict:
@@ -79,7 +68,7 @@ class HumanEvalBenchmark(BaseBenchmark):
             
             check = global_dict["check"]
             
-            result = self.run_with_timeout(check, (global_dict[entry_point],), 15)
+            result = self.run_with_timeout(check, 15)
             
             if result is None:
                 result = (self.PASS, "The solution passed all test cases.")
@@ -102,12 +91,11 @@ class HumanEvalBenchmark(BaseBenchmark):
         reraise=True
     )
     async def _generate_output(self, graph, prompt, entry_point):
-        # Generate output with a timeout of 60 seconds
-        return await asyncio.wait_for(graph(prompt, entry_point), timeout=60)
+        return await graph(prompt, entry_point)
 
     async def evaluate_problem(self, data: dict, graph: Callable) -> Tuple[str, str, str, float, float]:
         input_text = data["prompt"]
-        expected_output = "\nCorrect Solution:\ndef " + data["entry_point"] + "(params you should put here):" + "\n\n" + data["canonical_solution"]
+        expected_output = "\nCorrect Solution:\ndef " + data["code"]
 
         try:
             # Generate prediction using the graph function
@@ -116,7 +104,7 @@ class HumanEvalBenchmark(BaseBenchmark):
             # Check the solution
             ret = self.check_solution(prediction, data["test"], data["entry_point"])
             test_case_details = ret[1]
-            expected_output = test_case_details + expected_output
+            expected_output = test_case_details + "\nCorrect Solution:" + data["code"]
             
             # Calculate score based on the check result
             score = 1.0 if ret[0] == self.PASS else 0.0
@@ -127,16 +115,12 @@ class HumanEvalBenchmark(BaseBenchmark):
 
             return input_text, prediction, expected_output, score, cost
 
-        except asyncio.TimeoutError:
-            print("Timeout error. Skipping this sample.")
-            return input_text, "Timeout", expected_output, 0.0, 0.0
-
         except Exception as e:
             print(f"Maximum retries reached. Skipping this sample. Error: {e}")
             return input_text, str(e), expected_output, 0.0, 0.0
 
     def calculate_score(self, expected_output: str, prediction: str) -> Tuple[float, str]:
-        # The scoring logic for HumanEval is already implemented in evaluate_problem, this is just to conform to the interface
+        # The scoring logic for MBPP is already implemented in evaluate_problem, this is just to conform to the interface
         return 0.0, prediction
 
     def get_result_columns(self) -> List[str]:

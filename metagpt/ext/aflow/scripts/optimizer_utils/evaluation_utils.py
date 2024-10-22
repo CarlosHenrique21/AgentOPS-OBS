@@ -1,4 +1,4 @@
-from examples.aflow.scripts.evaluator import Evaluator
+from metagpt.ext.aflow.scripts.evaluator import Evaluator
 
 
 class EvaluationUtils:

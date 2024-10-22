@@ -12,11 +12,11 @@ from pydantic import BaseModel, Field
 from metagpt.actions.action_node import ActionNode
 from metagpt.provider.llm_provider_registry import create_llm_instance
 from metagpt.logs import logger
-from examples.aflow.scripts.optimizer_utils.graph_utils import GraphUtils
-from examples.aflow.scripts.optimizer_utils.data_utils import DataUtils
-from examples.aflow.scripts.optimizer_utils.experience_utils import ExperienceUtils
-from examples.aflow.scripts.optimizer_utils.evaluation_utils import EvaluationUtils
-from examples.aflow.scripts.optimizer_utils.convergence_utils import ConvergenceUtils
+from metagpt.ext.aflow.scripts.optimizer_utils.graph_utils import GraphUtils
+from metagpt.ext.aflow.scripts.optimizer_utils.data_utils import DataUtils
+from metagpt.ext.aflow.scripts.optimizer_utils.experience_utils import ExperienceUtils
+from metagpt.ext.aflow.scripts.optimizer_utils.evaluation_utils import EvaluationUtils
+from metagpt.ext.aflow.scripts.optimizer_utils.convergence_utils import ConvergenceUtils
 
 DatasetType = Literal["HumanEval", "MBPP", "GSM8K", "MATH", "HotpotQA", "DROP"]
 QuestionType = Literal["math", "code", "qa"]

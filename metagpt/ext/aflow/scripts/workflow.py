@@ -5,7 +5,7 @@
 
 from typing import Literal
 
-from examples.aflow.scripts.operator import Generate
+from metagpt.ext.aflow.scripts.operator import Generate
 from metagpt.provider.llm_provider_registry import create_llm_instance
 from metagpt.utils.cost_manager import CostManager
 

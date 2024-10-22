@@ -11,9 +11,9 @@ from typing import Dict, List, Tuple
 
 import concurrent.futures
 from tenacity import retry, stop_after_attempt, wait_fixed
-from examples.aflow.scripts.utils import extract_test_cases_from_jsonl
+from metagpt.ext.aflow.scripts.utils import extract_test_cases_from_jsonl
 
-from examples.aflow.scripts.operator_an import (
+from metagpt.ext.aflow.scripts.operator_an import (
     FormatOp,
     GenerateOp,
     CodeGenerateOp,
@@ -25,7 +25,7 @@ from examples.aflow.scripts.operator_an import (
     ReviseOp,
 
 )
-from examples.aflow.scripts.prompts.prompt import (
+from metagpt.ext.aflow.scripts.prompts.prompt import (
     FORMAT_PROMPT,
     ANSWER_GENERATION_PROMPT,
     SC_ENSEMBLE_PROMPT,
@@ -35,7 +35,7 @@ from examples.aflow.scripts.prompts.prompt import (
     REVIEW_PROMPT,
     REVISE_PROMPT,
 )
-from examples.aflow.scripts.utils import test_case_2_test_function
+from metagpt.ext.aflow.scripts.utils import test_case_2_test_function
 from metagpt.actions.action_node import ActionNode
 from metagpt.llm import LLM
 from metagpt.logs import logger
