@@ -33,7 +33,7 @@ claude_llm_config = ModelsConfig.default().get("claude-3-5-sonnet-20240620")
 # Config operators.
 operators = [
     "Custom",  # It's basic unit of a fixed node. optimizer can modify its prompt to get vairous nodes.
-    # "AnswerGenerate"              # It's for qa
+    # "AnswerGenerate",              # It's for qa
     # "CustomCodeGenerate",         # It's for code
     "ScEnsemble",  # It's for code, math and qa
     # "Test",                       # It's for code
