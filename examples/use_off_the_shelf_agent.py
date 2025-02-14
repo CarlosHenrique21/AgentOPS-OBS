@@ -7,11 +7,20 @@ import asyncio
 
 from metagpt.logs import logger
 from metagpt.roles.product_manager import ProductManager
+from metagpt.environment.mgx.mgx_env import MGXEnv
+from metagpt.schema import Message
+from metagpt.roles.di.team_leader import TeamLeader
 
 
 async def main():
     msg = "Write a PRD for a snake game"
-    role = ProductManager()
+    env = MGXEnv()
+    env.add_roles([TeamLeader(), ProductManager()])
+    env.publish_message(Message(content=msg, role="user"))
+    tl = env.get_role("Mike")
+    await tl.run()
+
+    role = env.get_role("Alice")
     result = await role.run(msg)
     logger.info(result.content[:100])
 
