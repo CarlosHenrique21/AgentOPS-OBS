@@ -5,4 +5,4 @@ llm:
   api_type: "openai"  # or azure / ollama / groq etc.
   model: "gpt-4o-mini"  # or gpt-3.5-turbo
   base_url: "https://api.openai.com/v1"  # or forward url / other llm url
-  api_key: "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"
+  api_key: ""
